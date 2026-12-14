@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>九号车辆状态设置</title>
+  <script src="bridge-shim.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c1018;
+      --card: #151c2a;
+      --border: #253046;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --primary: #2563eb;
+    }
+    body {
+      margin: 0;
+      padding: 18px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 10px; font-size: 18px; }
+    .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    label { display: block; font-size: 14px; margin-bottom: 6px; color: var(--muted); }
+    input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f1522;
+      color: var(--text);
+      font-size: 15px;
+    }
+    button {
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      background: var(--primary);
+    }
+    button.secondary { background: #1e293b; border: 1px solid var(--border); }
+    .preview-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .big { font-size: 32px; font-weight: 700; color: var(--accent); }
+    img#carPreview {
+      max-width: 110px;
+      max-height: 90px;
+      object-fit: contain;
+      display: none;
+    }
+    #status { margin-top: 10px; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>数据提供方状态</h2>
+    <div id="providerInfo" class="muted">正在检测「九号背屏桥」数据提供方…</div>
+    <div class="preview-box" style="margin-top: 12px;">
+      <div>
+        <div id="vehName" style="font-size: 16px; font-weight: 600;">--</div>
+        <div class="big" id="vehBattery">--%</div>
+        <div id="vehMeta" class="muted">续航：-- · 状态：--</div>
+      </div>
+      <img id="carPreview" alt="车辆图片">
+    </div>
+    <button id="refreshNow">立即刷新并同步到背屏</button>
+  </div>
+
+  <div class="card">
+    <h2>显示偏好</h2>
+    <label for="customName">自定义车辆标题（留空则使用九号小组件名称）</label>
+    <input id="customName" type="text" placeholder="例如：牛马车 / Fz1 60">
+
+    <div class="row">
+      <span>在背屏显示车辆图片</span>
+      <input id="showImage" type="checkbox" checked>
+    </div>
+
+    <div class="row">
+      <span>后台定时刷新时主动触发九号刷新</span>
+      <input id="backgroundForceRefresh" type="checkbox" checked>
+    </div>
+
+    <button id="saveBtn" class="secondary">保存设置</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const PROVIDER_ID = 'ninebot_widget';
+    const DEFAULT_AUTHORITY = 'dev.finall.ninebotrearcard.provider';
+    const statusEl = document.getElementById('status');
+    const providerInfoEl = document.getElementById('providerInfo');
+    const vehNameEl = document.getElementById('vehName');
+    const vehBatteryEl = document.getElementById('vehBattery');
+    const vehMetaEl = document.getElementById('vehMeta');
+    const carPreviewEl = document.getElementById('carPreview');
+    const customNameInput = document.getElementById('customName');
+    const showImageInput = document.getElementById('showImage');
+    const bgForceInput = document.getElementById('backgroundForceRefresh');
+
+    let activeAuthority = null;
+
+    function setStatus(msg) {
+      statusEl.textContent = msg || '';
+    }
+
+    function renderPreview(data, cfg) {
+      if (!data) return;
+      const title = (cfg && cfg.customName) || data.vehicleName || '九号车辆';
+      vehNameEl.textContent = title;
+      vehBatteryEl.textContent = typeof data.batteryPercent === 'number' ? data.batteryPercent + '%' : '--%';
+      const parts = [
+        '续航：' + (data.mileageText || '--'),
+        '状态：' + (data.statusText || (data.bound ? '已同步' : '未绑定'))
+      ];
+      if (data.lockState === 'locked') parts.push('已锁车');
+      if (data.lockState === 'unlocked') parts.push('已解锁');
+      if (data.locationText) parts.push(data.locationText);
+      vehMetaEl.textContent = parts.join(' · ');
+
+      if (data.vehicleImageDataUrl && (!cfg || cfg.showImage !== false)) {
+        carPreviewEl.src = data.vehicleImageDataUrl;
+        carPreviewEl.style.display = 'block';
+      } else {
+        carPreviewEl.style.display = 'none';
+      }
+    }
+
+    async function findProvider() {
+      const list = await bridge.provider.list();
+      if (!Array.isArray(list)) return null;
+      return list.find((p) => p && p.providerId === PROVIDER_ID)
+        || list.find((p) => p && p.authority === DEFAULT_AUTHORITY)
+        || null;
+    }
+
+    async function syncSnapshot(forceRefresh) {
+      if (!activeAuthority) {
+        setStatus('未检测到「九号背屏桥」，请先安装并打开它完成九号小组件绑定。');
+        return;
+      }
+      setStatus(forceRefresh ? '正在请求九号小组件刷新…' : '正在读取最新快照…');
+      const cfg = (await bridge.config.get()) || {};
+      const data = await bridge.provider.call({
+        authority: activeAuthority,
+        method: forceRefresh ? 'refresh' : 'get_snapshot',
+        payload: { forceRefresh: !!forceRefresh, waitTimeoutMs: 5000 },
+        timeoutMs: 12000
+      });
+      renderPreview(data, cfg);
+      const showImage = cfg.showImage !== false;
+      await bridge.card.saveSnapshot({
+        bound: !!(data && data.bound),
+        vehicleName: (data && data.vehicleName) || '九号车辆',
+        customName: typeof cfg.customName === 'string' ? cfg.customName.trim() : '',
+        showImage,
+        batteryPercent: data && typeof data.batteryPercent === 'number' ? data.batteryPercent : null,
+        mileageText: data && typeof data.mileageText === 'string' ? data.mileageText : null,
+        isCharging: !!(data && data.isCharging),
+        isOffline: !!(data && data.isOffline),
+        lockState: data && typeof data.lockState === 'string' ? data.lockState : null,
+        locationText: data && typeof data.locationText === 'string' ? data.locationText : null,
+        statusText: data && typeof data.statusText === 'string' ? data.statusText : null,
+        widgetTimeText: data && typeof data.widgetTimeText === 'string' ? data.widgetTimeText : null,
+        capturedAtMs: data && typeof data.capturedAtMs === 'number' ? data.capturedAtMs : Date.now(),
+        vehicleImageDataUrl: showImage && data && typeof data.vehicleImageDataUrl === 'string'
+          ? data.vehicleImageDataUrl
+          : null
+      });
+      await bridge.card.requestRefresh();
+      setStatus(data && data.bound ? '已同步到背屏快照。' : '数据提供方已连接，但尚未在「九号背屏桥」中绑定九号小组件。');
+    }
+
+    async function init() {
+      if (typeof bridge === 'undefined') {
+        providerInfoEl.textContent = '桥不可用：请在「背屏卡片桥」App 的模块设置中打开本页。';
+        return;
+      }
+      const cfg = (await bridge.config.get()) || {};
+      customNameInput.value = cfg.customName || '';
+      showImageInput.checked = cfg.showImage !== false;
+      bgForceInput.checked = cfg.backgroundForceRefresh !== false;
+
+      const provider = await findProvider();
+      if (!provider) {
+        providerInfoEl.textContent = '未发现「九号背屏桥」（dev.finall.ninebotrearcard）。请先安装并绑定九号小组件。';
+        return;
+      }
+      activeAuthority = provider.authority;
+      providerInfoEl.textContent = '已发现：' + provider.label + '（' + provider.packageName + ' v' + (provider.versionName || '-') + '）';
+      try {
+        await syncSnapshot(false);
+      } catch (e) {
+        setStatus('读取失败：' + e.message);
+      }
+    }
+
+    document.getElementById('refreshNow').onclick = async () => {
+      try {
+        await syncSnapshot(true);
+      } catch (e) {
+        setStatus('刷新失败：' + e.message);
+      }
+    };
+
+    document.getElementById('saveBtn').onclick = async () => {
+      try {
+        await bridge.config.set('customName', customNameInput.value.trim());
+        await bridge.config.set('showImage', showImageInput.checked);
+        await bridge.config.set('backgroundForceRefresh', bgForceInput.checked);
+        await syncSnapshot(false);
+        setStatus('设置已保存并同步到背屏。');
+      } catch (e) {
+        setStatus('保存失败：' + e.message);
+      }
+    };
+
+    init();
+  </script>
+</body>
+</html>

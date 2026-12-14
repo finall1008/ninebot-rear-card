@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <queries>
+        <package android:name="cn.ninebot.ninebot" />
+        <package android:name="dev.finall.rearcardbridge" />
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".NinebotCardApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.NinebotRearCard">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 供 rear-card-bridge 通过 PackageManager 发现本数据提供方 -->
+        <service
+            android:name=".provider.NinebotDiscoveryService"
+            android:exported="true"
+            android:label="@string/provider_label">
+            <intent-filter>
+                <action android:name="dev.finall.rearcardbridge.action.DATA_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="dev.finall.rearcardbridge.provider_authority"
+                android:value="dev.finall.ninebotrearcard.provider" />
+            <meta-data
+                android:name="dev.finall.rearcardbridge.provider_id"
+                android:value="ninebot_widget" />
+            <meta-data
+                android:name="dev.finall.rearcardbridge.provider_label"
+                android:value="@string/provider_label" />
+        </service>
+
+        <!-- 供 rear-card-bridge 通过 ContentResolver.call 拉取/刷新车辆快照 -->
+        <provider
+            android:name=".provider.NinebotDataProvider"
+            android:authorities="dev.finall.ninebotrearcard.provider"
+            android:exported="true" />
+    </application>
+</manifest>

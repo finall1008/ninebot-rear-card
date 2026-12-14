@@ -1,0 +1,11 @@
+{
+  "id": "dev.finall.ninebot.vehicle",
+  "name": "九号车辆状态",
+  "version": "0.1.2",
+  "versionCode": 3,
+  "apiVersion": 2,
+  "description": "免 Root 托管九号出行小组件，在小米背屏显示车辆电量、续航、充电与锁车状态",
+  "author": "finall1008",
+  "capabilities": ["provider", "storage"],
+  "background": { "intervalMinutes": 10 }
+}
