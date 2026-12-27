@@ -342,11 +342,16 @@ class NinebotWidgetHostManager(context: Context) {
         store.saveSnapshot(merged)
         _snapshotFlow.value = merged
 
+        val hadWaitingCallers = pendingUpdateLatches.isNotEmpty()
         pendingUpdateLatches.forEach { it.countDown() }
 
         val fp = merged.fingerprint()
         val now = System.currentTimeMillis()
-        if (fp != lastNotifiedFingerprint && now - lastNotifyMs >= NOTIFY_DEBOUNCE_MS) {
+        if (hadWaitingCallers) {
+            // Update was triggered by a synchronous refresh call; update baseline without echoing back.
+            lastNotifiedFingerprint = fp
+            lastNotifyMs = now
+        } else if (fp != lastNotifiedFingerprint && now - lastNotifyMs >= NOTIFY_DEBOUNCE_MS) {
             lastNotifiedFingerprint = fp
             lastNotifyMs = now
             ioExecutor.execute { notifyBridgeNow() }
@@ -387,6 +392,6 @@ class NinebotWidgetHostManager(context: Context) {
         const val NINEBOT_PACKAGE = "cn.ninebot.ninebot"
         const val BRIDGE_PACKAGE = "dev.finall.rearcardbridge"
         private const val ACTION_NINEBOT_CLICK_REFRESH = "cn.ninebot.appwidget.action.CLICK_REFRESH"
-        private const val NOTIFY_DEBOUNCE_MS = 5_000L
+        private const val NOTIFY_DEBOUNCE_MS = 30_000L
     }
 }

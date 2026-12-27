@@ -14,14 +14,18 @@ async function resolveAuthority() {
 }
 
 async function refresh(ctx) {
-  const config = (await bridge.config.get()) || {};
+  const fromPush = !!(ctx && ctx.trigger === 'provider_updated');
+  const pushedAuthority = ctx && typeof ctx.authority === 'string' ? ctx.authority.trim() : '';
   const authority = await resolveAuthority();
+  if (fromPush && pushedAuthority && pushedAuthority !== authority) {
+    return;
+  }
   if (!authority) {
     throw new Error('未发现九号背屏桥数据提供方，请先安装并打开「九号背屏桥」');
   }
 
+  const config = (await bridge.config.get()) || {};
   // 若是由 Provider 主动推送唤醒，直接读取已更新好的快照，避免二次触发循环
-  const fromPush = !!(ctx && ctx.trigger === 'provider_updated');
   const forceRefresh = !fromPush && config.backgroundForceRefresh !== false;
   const method = forceRefresh ? 'refresh' : 'get_snapshot';
 
